@@ -8,14 +8,14 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 export default function DischargeManagementPage() {
   const { profile } = useAuth();
   const { showToast } = useToast();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('discharges'));
+  const [loading, setLoading] = useState(() => !api.getCached('discharges'));
   const [error, setError] = useState('');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [processing, setProcessing] = useState(false);
 
-  async function loadDischarges() {
-    setLoading(true);
+  async function loadDischarges(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getDischarges();
@@ -23,12 +23,12 @@ export default function DischargeManagementPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadDischarges();
+    loadDischarges(!api.getCached('discharges'));
   }, []);
 
   async function handleConfirm() {
@@ -39,8 +39,8 @@ export default function DischargeManagementPage() {
       const promoMsg = res.promoted_patient
         ? ` Waitlisted patient ${res.promoted_patient.patient_code} promoted to ${res.promoted_patient.room} / ${res.promoted_patient.bed_number}.`
         : '';
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               eligible: prev.eligible.filter((e) => e.patient_id !== confirmTarget.patient_id),
               history: [
@@ -53,8 +53,10 @@ export default function DischargeManagementPage() {
                 ...prev.history,
               ],
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached('discharges', next);
+        return next;
+      });
       showToast(`Confirmed discharge for ${confirmTarget.patient_code}.${promoMsg}`, 'success');
       setConfirmTarget(null);
     } catch (err) {

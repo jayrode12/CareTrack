@@ -12,12 +12,12 @@ const BADGE_MAP = {
 
 export default function NotificationsPage() {
   const { showToast } = useToast();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('notifications'));
+  const [loading, setLoading] = useState(() => !api.getCached('notifications'));
   const [error, setError] = useState('');
 
-  async function loadNotifications() {
-    setLoading(true);
+  async function loadNotifications(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getNotifications();
@@ -25,19 +25,19 @@ export default function NotificationsPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadNotifications();
+    loadNotifications(!api.getCached('notifications'));
   }, []);
 
   async function markOne(id) {
     try {
       await api.markNotificationRead(id);
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               ...prev,
               notifications: prev.notifications.map((n) =>
@@ -45,8 +45,10 @@ export default function NotificationsPage() {
               ),
               unreadCount: Math.max(0, (prev.unreadCount || 0) - 1),
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached('notifications', next);
+        return next;
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -55,15 +57,17 @@ export default function NotificationsPage() {
   async function markAll() {
     try {
       await api.markAllNotificationsRead();
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               ...prev,
               notifications: prev.notifications.map((n) => ({ ...n, is_read: true })),
               unreadCount: 0,
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached('notifications', next);
+        return next;
+      });
       showToast('All notifications marked read.', 'success');
     } catch (err) {
       showToast(err.message, 'error');

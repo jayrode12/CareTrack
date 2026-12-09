@@ -7,12 +7,13 @@ import { StatusBadge, TemperatureBadge } from '../components/StatusBadge.jsx';
 
 export default function NurseDashboard() {
   const { showToast } = useToast();
-  const [patients, setPatients] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const [facilityTime, setFacilityTime] = useState(null);
+  const initialCache = api.getCached('patients:admitted:');
+  const [patients, setPatients] = useState(() => initialCache?.patients || []);
+  const [summary, setSummary] = useState(() => initialCache?.summary || null);
+  const [facilityTime, setFacilityTime] = useState(() => initialCache?.facilityTime || null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState('');
   const [tempInputs, setTempInputs] = useState({});
   const [savingId, setSavingId] = useState(null);
@@ -41,8 +42,8 @@ export default function NurseDashboard() {
 
   function applyLocalTemperature(patientId, record, isFever) {
     const isRecorded = record?.status === 'recorded';
-    setPatients((prev) =>
-      prev.map((p) =>
+    setPatients((prev) => {
+      const nextPatients = prev.map((p) =>
         p.id === patientId
           ? {
               ...p,
@@ -53,18 +54,28 @@ export default function NurseDashboard() {
                 : p.eligibility,
             }
           : p
-      )
-    );
-    setSummary((prev) =>
-      prev && isRecorded
-        ? {
-            ...prev,
-            readingsDoneToday: prev.readingsDoneToday + 1,
-            readingsPendingToday: Math.max(0, prev.readingsPendingToday - 1),
-            feverNowCount: prev.feverNowCount + (isFever ? 1 : 0),
-          }
-        : prev
-    );
+      );
+      setSummary((prevSum) => {
+        const nextSum =
+          prevSum && isRecorded
+            ? {
+                ...prevSum,
+                readingsDoneToday: prevSum.readingsDoneToday + 1,
+                readingsPendingToday: Math.max(0, prevSum.readingsPendingToday - 1),
+                feverNowCount: prevSum.feverNowCount + (isFever ? 1 : 0),
+              }
+            : prevSum;
+        if (!search) {
+          api.setCached('patients:admitted:', {
+            patients: nextPatients,
+            summary: nextSum,
+            facilityTime,
+          });
+        }
+        return nextSum;
+      });
+      return nextPatients;
+    });
   }
 
   async function handleSaveInline(patient) {

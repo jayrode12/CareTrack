@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, supabaseConfigError } from '../lib/supabase.js';
 import { api, setApiToken } from '../lib/api.js';
+import { clearAllCache } from '../lib/cache.js';
 
 const AuthContext = createContext(null);
 
@@ -42,6 +43,7 @@ export function AuthProvider({ children }) {
   async function syncProfile(activeSession, force = false) {
     if (!activeSession) {
       clearCachedMe(syncedUserIdRef.current);
+      clearAllCache();
       setApiToken('');
       syncedUserIdRef.current = null;
       setProfile(null);
@@ -51,6 +53,9 @@ export function AuthProvider({ children }) {
     }
 
     const uid = activeSession.user?.id || null;
+    if (syncedUserIdRef.current && uid && syncedUserIdRef.current !== uid) {
+      clearAllCache();
+    }
     setApiToken(activeSession.access_token);
 
     // Hydrate immediately from sessionStorage on refresh so role & footer never blink/disappear
@@ -114,6 +119,7 @@ export function AuthProvider({ children }) {
 
   async function signOut() {
     clearCachedMe(syncedUserIdRef.current);
+    clearAllCache();
     setApiToken('');
     syncedUserIdRef.current = null;
     await supabase.auth.signOut();

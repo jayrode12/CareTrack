@@ -4,15 +4,17 @@ import { api } from '../lib/api.js';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
 export default function DoctorEligiblePage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('discharges'));
+  const [loading, setLoading] = useState(() => !api.getCached('discharges'));
   const [error, setError] = useState('');
 
   useEffect(() => {
     api
       .getDischarges()
       .then(setData)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (!api.getCached('discharges')) setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, []);
 

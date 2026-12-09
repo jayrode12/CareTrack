@@ -47,7 +47,9 @@ const NAV_BY_ROLE = {
 export default function Layout() {
   const { profile, role, facilityTime, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(
+    () => api.getCached('notifications')?.unreadCount || 0
+  );
 
   useEffect(() => {
     let active = true;

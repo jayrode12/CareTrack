@@ -8,14 +8,14 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 export default function DeathConfirmationsPage() {
   const { profile } = useAuth();
   const { showToast } = useToast();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('deaths'));
+  const [loading, setLoading] = useState(() => !api.getCached('deaths'));
   const [error, setError] = useState('');
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [processing, setProcessing] = useState(false);
 
-  async function loadDeaths() {
-    setLoading(true);
+  async function loadDeaths(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getDeaths();
@@ -23,12 +23,12 @@ export default function DeathConfirmationsPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadDeaths();
+    loadDeaths(!api.getCached('deaths'));
   }, []);
 
   async function handleConfirm() {
@@ -39,8 +39,8 @@ export default function DeathConfirmationsPage() {
       const promoMsg = res.promoted_patient
         ? ` Waitlisted patient ${res.promoted_patient.patient_code} assigned to freed bed.`
         : '';
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               pending: prev.pending.filter((item) => item.patient_id !== confirmTarget.patient_id),
               confirmed: [
@@ -52,8 +52,10 @@ export default function DeathConfirmationsPage() {
                 ...prev.confirmed,
               ],
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached('deaths', next);
+        return next;
+      });
       showToast(`Death confirmed for ${confirmTarget.patient_code}.${promoMsg}`, 'info');
       setConfirmTarget(null);
     } catch (err) {

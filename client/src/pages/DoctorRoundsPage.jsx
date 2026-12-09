@@ -4,15 +4,17 @@ import { api } from '../lib/api.js';
 import { StatusBadge, TemperatureBadge } from '../components/StatusBadge.jsx';
 
 export default function DoctorRoundsPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('rounds'));
+  const [loading, setLoading] = useState(() => !api.getCached('rounds'));
   const [error, setError] = useState('');
 
   useEffect(() => {
     api
       .getRounds()
       .then(setData)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (!api.getCached('rounds')) setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, []);
 

@@ -21,8 +21,8 @@ export default function DoctorReviewPage() {
   const { profile } = useAuth();
   const { showToast } = useToast();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached(`patient:${id}`));
+  const [loading, setLoading] = useState(() => !api.getCached(`patient:${id}`));
   const [error, setError] = useState('');
 
   const [diagnosis, setDiagnosis] = useState('');
@@ -42,8 +42,8 @@ export default function DoctorReviewPage() {
   const [deathConfirmedCheck, setDeathConfirmedCheck] = useState(false);
   const [submittingDeath, setSubmittingDeath] = useState(false);
 
-  async function loadDetail() {
-    setLoading(true);
+  async function loadDetail(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getPatientDetail(id);
@@ -51,12 +51,14 @@ export default function DoctorReviewPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadDetail();
+    const cached = api.getCached(`patient:${id}`);
+    if (cached) setData(cached);
+    loadDetail(!cached);
   }, [id]);
 
   if (loading) return <p className="text-muted">Loading clinical review...</p>;
@@ -89,14 +91,16 @@ export default function DoctorReviewPage() {
         notes,
         follow_up: followUp,
       });
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               ...prev,
               visits: [{ ...visit, doctor_name: profile?.full_name || 'Doctor' }, ...prev.visits],
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached(`patient:${id}`, next);
+        return next;
+      });
       showToast('Doctor visit recorded.', 'success');
       navigate('/doctor');
     } catch (err) {
@@ -119,7 +123,11 @@ export default function DoctorReviewPage() {
         death_time: new Date(deathTime).toISOString(),
         death_cause: deathCause,
       });
-      setData((prev) => (prev ? { ...prev, outcome: outcomeRow } : prev));
+      setData((prev) => {
+        const next = prev ? { ...prev, outcome: outcomeRow } : prev;
+        if (next) api.setCached(`patient:${id}`, next);
+        return next;
+      });
       showToast('Death declared and sent to admin for confirmation.', 'info');
       setDeathOpen(false);
       navigate('/doctor');

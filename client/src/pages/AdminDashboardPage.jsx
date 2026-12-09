@@ -14,15 +14,17 @@ import { api } from '../lib/api.js';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
 export default function AdminDashboardPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('admin-dashboard'));
+  const [loading, setLoading] = useState(() => !api.getCached('admin-dashboard'));
   const [error, setError] = useState('');
 
   useEffect(() => {
     api
       .getAdminDashboard()
       .then(setData)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (!api.getCached('admin-dashboard')) setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, []);
 

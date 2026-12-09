@@ -13,15 +13,17 @@ import { api } from '../lib/api.js';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 
 export default function OutcomesPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('outcomes'));
+  const [loading, setLoading] = useState(() => !api.getCached('outcomes'));
   const [error, setError] = useState('');
 
   useEffect(() => {
     api
       .getOutcomes()
       .then(setData)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (!api.getCached('outcomes')) setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, []);
 

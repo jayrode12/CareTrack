@@ -20,8 +20,8 @@ export default function PatientDetailPage() {
   const { role } = useAuth();
   const { showToast } = useToast();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached(`patient:${id}`));
+  const [loading, setLoading] = useState(() => !api.getCached(`patient:${id}`));
   const [error, setError] = useState('');
   const [rangeMode, setRangeMode] = useState('7');
   const [customStart, setCustomStart] = useState('');
@@ -32,8 +32,8 @@ export default function PatientDetailPage() {
   const [corrReason, setCorrReason] = useState('');
   const [submittingCorr, setSubmittingCorr] = useState(false);
 
-  async function loadDetail() {
-    setLoading(true);
+  async function loadDetail(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getPatientDetail(id);
@@ -41,12 +41,14 @@ export default function PatientDetailPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadDetail();
+    const cached = api.getCached(`patient:${id}`);
+    if (cached) setData(cached);
+    loadDetail(!cached);
   }, [id]);
 
   const chartData = useMemo(() => {
@@ -92,11 +94,13 @@ export default function PatientDetailPage() {
         new_value: Number(corrValue),
         reason: corrReason,
       });
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? { ...prev, corrections: [created, ...(prev.corrections || [])] }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached(`patient:${id}`, next);
+        return next;
+      });
       showToast('Temperature correction request submitted for admin approval.', 'success');
       setCorrTarget(null);
       setCorrValue('');

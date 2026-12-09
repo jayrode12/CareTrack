@@ -8,16 +8,16 @@ import { StatusBadge } from '../components/StatusBadge.jsx';
 export default function BedOccupancyPage() {
   const { role } = useAuth();
   const { showToast } = useToast();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => api.getCached('beds'));
+  const [loading, setLoading] = useState(() => !api.getCached('beds'));
   const [error, setError] = useState('');
 
   const [moveTarget, setMoveTarget] = useState(null);
   const [targetBedId, setTargetBedId] = useState('');
   const [moving, setMoving] = useState(false);
 
-  async function loadBeds() {
-    setLoading(true);
+  async function loadBeds(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const res = await api.getBeds();
@@ -25,12 +25,12 @@ export default function BedOccupancyPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadBeds();
+    loadBeds(!api.getCached('beds'));
   }, []);
 
   if (loading) return <p className="text-muted">Loading 74-bed occupancy grid...</p>;
@@ -48,8 +48,8 @@ export default function BedOccupancyPage() {
     try {
       await api.moveBed(moveTarget.patient.id, targetBedId);
       const movedPatient = { ...moveTarget.patient, bed_id: targetBedId };
-      setData((prev) =>
-        prev
+      setData((prev) => {
+        const next = prev
           ? {
               ...prev,
               beds: prev.beds.map((b) => {
@@ -58,8 +58,10 @@ export default function BedOccupancyPage() {
                 return b;
               }),
             }
-          : prev
-      );
+          : prev;
+        if (next) api.setCached('beds', next);
+        return next;
+      });
       showToast(`Moved ${moveTarget.patient.patient_code} to new bed.`, 'success');
       setMoveTarget(null);
       setTargetBedId('');

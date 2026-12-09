@@ -7,14 +7,20 @@ import { StatusBadge } from '../components/StatusBadge.jsx';
 export default function CorrectionsAndAuditPage() {
   const { profile } = useAuth();
   const { showToast } = useToast();
-  const [corrections, setCorrections] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [corrections, setCorrections] = useState(
+    () => api.getCached('corrections')?.corrections || []
+  );
+  const [logs, setLogs] = useState(
+    () => api.getCached('admin-audit')?.logs || []
+  );
+  const [loading, setLoading] = useState(
+    () => !(api.getCached('corrections') && api.getCached('admin-audit'))
+  );
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
-  async function loadAll() {
-    setLoading(true);
+  async function loadAll(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     setError('');
     try {
       const [corrRes, auditRes] = await Promise.all([
@@ -26,25 +32,27 @@ export default function CorrectionsAndAuditPage() {
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadAll();
+    loadAll(!(api.getCached('corrections') && api.getCached('admin-audit')));
   }, []);
 
   async function handleReview(id, decision) {
     setBusyId(id);
     try {
       await api.reviewCorrection(id, decision);
-      setCorrections((prev) =>
-        prev.map((c) =>
+      setCorrections((prev) => {
+        const next = prev.map((c) =>
           c.id === id
             ? { ...c, status: decision, approved_by_name: profile?.full_name || 'Admin' }
             : c
-        )
-      );
+        );
+        api.setCached('corrections', { corrections: next });
+        return next;
+      });
       showToast(`Correction ${decision}.`, decision === 'approved' ? 'success' : 'info');
     } catch (err) {
       showToast(err.message, 'error');
