@@ -93,8 +93,8 @@ patientsRoutes.get('/', async (c) => {
   const allAdmitted = enriched.filter((p) => p.status === 'admitted');
   const summary = {
     admittedCount: allAdmitted.length,
-    readingsDoneToday: allAdmitted.filter((p) => Boolean(p.today_temperature)).length,
-    readingsPendingToday: allAdmitted.filter((p) => !p.today_temperature).length,
+    readingsDoneToday: allAdmitted.filter((p) => p.today_temperature?.status === 'recorded').length,
+    readingsPendingToday: allAdmitted.filter((p) => p.today_temperature?.status !== 'recorded').length,
     feverNowCount: allAdmitted.filter((p) => p.is_fever_today).length,
     eligibleCount: allAdmitted.filter((p) => p.eligibility?.is_eligible).length,
   };

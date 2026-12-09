@@ -40,6 +40,7 @@ export default function NurseDashboard() {
   }, [search]);
 
   function applyLocalTemperature(patientId, record, isFever) {
+    const isRecorded = record?.status === 'recorded';
     setPatients((prev) =>
       prev.map((p) =>
         p.id === patientId
@@ -55,7 +56,7 @@ export default function NurseDashboard() {
       )
     );
     setSummary((prev) =>
-      prev
+      prev && isRecorded
         ? {
             ...prev,
             readingsDoneToday: prev.readingsDoneToday + 1,

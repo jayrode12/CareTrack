@@ -26,6 +26,9 @@ visitsRoutes.use('*', requireAuth);
 visitsRoutes.get('/rounds', requireRole('doctor', 'admin'), async (c) => {
   const supabase = c.get('supabase');
   const facilityTime = getFacilityNowParts();
+  const minDateObj = new Date(`${facilityTime.today}T00:00:00Z`);
+  minDateObj.setUTCDate(minDateObj.getUTCDate() - 14);
+  const minDate = minDateObj.toISOString().slice(0, 10);
 
   const [patientsRes, tempsRes, visitsRes, eligRes, outcomesRes] = await Promise.all([
     supabase
@@ -35,6 +38,7 @@ visitsRoutes.get('/rounds', requireRole('doctor', 'admin'), async (c) => {
     supabase
       .from('temperature_records')
       .select('*')
+      .gte('recorded_date', minDate)
       .order('recorded_date', { ascending: false }),
     supabase
       .from('doctor_visits')

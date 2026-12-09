@@ -86,8 +86,8 @@ adminRoutes.get('/dashboard', requireRole('admin'), async (c) => {
       availableBeds: beds.filter((b) => b.status === 'available').length,
       admittedCount: admitted.length,
       waitlistCount: waitlisted.length,
-      readingsDoneToday: anyTempTodaySet.size,
-      readingsPendingToday: admitted.filter((p) => !anyTempTodaySet.has(p.id)).length,
+      readingsDoneToday: recordedTodaySet.size,
+      readingsPendingToday: admitted.filter((p) => !recordedTodaySet.has(p.id)).length,
       visitsDoneToday: visitTodaySet.size,
       visitsPendingToday: admitted.filter(
         (p) => recordedTodaySet.has(p.id) && !visitTodaySet.has(p.id)

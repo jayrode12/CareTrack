@@ -53,10 +53,11 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  position: sticky;
+  position: fixed;
   top: 0;
-  height: 100vh;
-  overflow-y: auto;
+  left: 0;
+  bottom: 0;
+  z-index: 40;
 }
 
 .sidebar-brand {
@@ -67,6 +68,7 @@ button, input, select, textarea {
   gap: 10px;
   font-weight: 700;
   font-size: 1.1rem;
+  flex-shrink: 0;
 }
 
 .sidebar-nav {
@@ -75,6 +77,8 @@ button, input, select, textarea {
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .nav-link {
@@ -102,7 +106,9 @@ button, input, select, textarea {
   padding: 14px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.9);
+  background: var(--navy-dark);
+  flex-shrink: 0;
 }
 
 .main-area {
@@ -110,6 +116,7 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  margin-left: 240px;
 }
 
 .topbar {
@@ -540,15 +547,14 @@ th {
 
 @media (max-width: 768px) {
   .sidebar {
-    position: fixed;
     left: -250px;
-    top: 0;
-    bottom: 0;
-    z-index: 40;
     transition: left 0.2s ease;
   }
   .sidebar.open {
     left: 0;
+  }
+  .main-area {
+    margin-left: 0;
   }
   .mobile-menu-btn {
     display: inline-flex;

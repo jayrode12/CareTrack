@@ -51,6 +51,9 @@ admitted_patients AS (
   SELECT p.id AS patient_id, p.patient_code, p.name, p.bed_id, p.admission_date
   FROM public.patients p
   WHERE p.status = 'admitted'
+    AND NOT EXISTS (
+      SELECT 1 FROM public.patient_outcomes po WHERE po.patient_id = p.id
+    )
 ),
 day_readings AS (
   SELECT
@@ -371,6 +374,14 @@ BEGIN
     RAISE EXCEPTION 'Temperature can only be recorded for admitted patients' USING ERRCODE = '22023';
   END IF;
 
+  IF EXISTS (SELECT 1 FROM public.patient_outcomes WHERE patient_id = p_patient_id) THEN
+    RAISE EXCEPTION 'Cannot record temperature for a patient with a pending or confirmed outcome' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_recorded_date < v_patient.admission_date THEN
+    RAISE EXCEPTION 'Cannot record temperature before patient admission date (%)' , v_patient.admission_date USING ERRCODE = '22023';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM public.temperature_records
     WHERE patient_id = p_patient_id AND recorded_date = p_recorded_date
@@ -414,8 +425,9 @@ BEGIN
     );
   END IF;
 
-  -- Check if backfill made patient eligible for discharge
-  IF EXISTS (SELECT 1 FROM public.discharge_eligibility de WHERE de.patient_id = p_patient_id AND de.is_eligible = true) THEN
+  -- Only notify on backfill of a past day that newly makes the patient eligible
+  IF p_recorded_date < public.facility_today()
+     AND EXISTS (SELECT 1 FROM public.discharge_eligibility de WHERE de.patient_id = p_patient_id AND de.is_eligible = true) THEN
     PERFORM public.notify_role(
       'admin',
       'Patient Eligible for Discharge',
@@ -472,6 +484,14 @@ BEGIN
   SELECT * INTO v_patient FROM public.patients WHERE id = p_patient_id;
   IF NOT FOUND OR v_patient.status <> 'admitted' THEN
     RAISE EXCEPTION 'Visit can only be completed for an admitted patient' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.patient_outcomes WHERE patient_id = p_patient_id) THEN
+    RAISE EXCEPTION 'Cannot complete visit for a patient with a pending or confirmed outcome' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_visit_date < v_patient.admission_date THEN
+    RAISE EXCEPTION 'Cannot record doctor visit before patient admission date (%)' , v_patient.admission_date USING ERRCODE = '22023';
   END IF;
 
   IF NOT EXISTS (
@@ -539,6 +559,14 @@ BEGIN
   SELECT * INTO v_patient FROM public.patients WHERE id = p_patient_id;
   IF NOT FOUND OR v_patient.status <> 'admitted' THEN
     RAISE EXCEPTION 'Death can only be declared for an admitted patient' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_death_time > now() THEN
+    RAISE EXCEPTION 'Time of death cannot be in the future' USING ERRCODE = '22023';
+  END IF;
+
+  IF (p_death_time AT TIME ZONE public.facility_timezone())::date < v_patient.admission_date THEN
+    RAISE EXCEPTION 'Death date cannot be before patient admission date (%)' , v_patient.admission_date USING ERRCODE = '22023';
   END IF;
 
   IF length(trim(COALESCE(p_death_cause, ''))) = 0 THEN
@@ -877,6 +905,7 @@ DECLARE
   v_role text;
   v_corr public.temperature_corrections%ROWTYPE;
   v_rec public.temperature_records%ROWTYPE;
+  v_patient public.patients%ROWTYPE;
 BEGIN
   v_role := public.current_user_role();
   IF v_role <> 'admin' THEN
@@ -899,6 +928,31 @@ BEGIN
         not_measured_reason = NULL
     WHERE id = v_corr.record_id
     RETURNING * INTO v_rec;
+
+    SELECT * INTO v_patient FROM public.patients WHERE id = v_rec.patient_id;
+    IF v_corr.new_value >= 38.0 THEN
+      PERFORM public.notify_role(
+        'doctor',
+        'Fever Detected (Corrected Reading)',
+        v_patient.patient_code || ' (' || v_patient.name || ') corrected to ' || v_corr.new_value::text || '°C on ' || v_rec.recorded_date::text || '.',
+        'critical'
+      );
+      PERFORM public.notify_role(
+        'admin',
+        'Fever Detected (Corrected Reading)',
+        v_patient.patient_code || ' (' || v_patient.name || ') corrected to ' || v_corr.new_value::text || '°C on ' || v_rec.recorded_date::text || '.',
+        'critical'
+      );
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.discharge_eligibility de WHERE de.patient_id = v_rec.patient_id AND de.is_eligible = true) THEN
+      PERFORM public.notify_role(
+        'admin',
+        'Patient Eligible for Discharge',
+        v_patient.patient_code || ' (' || v_patient.name || ') now meets the 3-day fever-free criteria.',
+        'success'
+      );
+    END IF;
   END IF;
 
   UPDATE public.temperature_corrections

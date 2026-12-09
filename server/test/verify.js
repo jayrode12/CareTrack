@@ -49,8 +49,27 @@ async function runTests() {
 
   const createdPatientIds = [];
   const createdTempBedIds = [];
+  const parkedWardPatients = [];
 
   try {
+    // Ensure at least 8 free beds exist for tests 1..8 & 13 even when seeded at 74/74 capacity
+    const { data: availNow } = await serviceDb.from('beds').select('id').eq('status', 'available');
+    if ((availNow || []).length < 8) {
+      const neededFree = 8 - (availNow || []).length;
+      const { data: wardPats } = await serviceDb
+        .from('patients')
+        .select('id, bed_id')
+        .ilike('name', 'Ward Patient %')
+        .eq('status', 'admitted')
+        .not('bed_id', 'is', null)
+        .limit(neededFree);
+      for (const wp of wardPats || []) {
+        parkedWardPatients.push(wp);
+        await serviceDb.from('patients').update({ bed_id: null, status: 'discharged' }).eq('id', wp.id);
+        await serviceDb.from('beds').update({ status: 'available' }).eq('id', wp.bed_id);
+      }
+    }
+
     // Helper to admit a fresh test patient via API
     async function admitTestPatient(tag) {
       const { status, json } = await apiCall('/api/patients', nurseToken, 'POST', {
@@ -276,6 +295,10 @@ async function runTests() {
         await serviceDb.from('beds').update({ status: 'available' }).eq('id', pat.bed_id);
       }
       await serviceDb.from('patients').delete().eq('id', pid);
+    }
+    for (const wp of parkedWardPatients) {
+      await serviceDb.from('beds').update({ status: 'occupied' }).eq('id', wp.bed_id);
+      await serviceDb.from('patients').update({ status: 'admitted', bed_id: wp.bed_id }).eq('id', wp.id);
     }
   }
 }

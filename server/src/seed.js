@@ -357,6 +357,65 @@ async function seedFacility() {
     }
   }
 
+  // Occupy remaining 62 beds so facility is at full 74/74 capacity (consistent with waitlisted patient)
+  const remainingBeds = beds.slice(admittedCases.length);
+  if (remainingBeds.length > 0) {
+    const remainingBedIds = remainingBeds.map((b) => b.id);
+    await supabase.from('beds').update({ status: 'occupied' }).in('id', remainingBedIds);
+
+    const baselinePatients = remainingBeds.map((b, idx) => ({
+      name: `Ward Patient ${idx + 1}`,
+      age: 30 + (idx % 35),
+      gender: idx % 2 === 0 ? 'Male' : 'Female',
+      contact: `+91-98200${String(10000 + idx)}`,
+      emergency_contact: `+91-98200${String(20000 + idx)}`,
+      address: `${b.room} Quarantine Block`,
+      symptoms: 'Recovering viral infection under observation',
+      admission_date: dateOffset(today, -5),
+      status: 'admitted',
+      bed_id: b.id,
+    }));
+
+    const { data: baseInserted, error: baseErr } = await supabase
+      .from('patients')
+      .insert(baselinePatients)
+      .select('id');
+    if (baseErr) throw baseErr;
+
+    const baseTemps = [];
+    const baseVisits = [];
+    for (const bp of baseInserted) {
+      for (let d = -5; d <= -1; d += 1) {
+        baseTemps.push({
+          patient_id: bp.id,
+          recorded_date: dateOffset(today, d),
+          temperature: d === -1 ? 38.1 : 37.8,
+          status: 'recorded',
+          recorded_by: roleIds.nurse,
+        });
+      }
+      baseTemps.push({
+        patient_id: bp.id,
+        recorded_date: today,
+        temperature: 36.9,
+        status: 'recorded',
+        recorded_by: roleIds.nurse,
+      });
+      baseVisits.push({
+        patient_id: bp.id,
+        doctor_id: roleIds.doctor,
+        visit_date: today,
+        diagnosis: 'Resolving viral fever',
+        treatment_plan: 'Continue hydration and daily monitoring',
+        medication: 'Paracetamol PRN',
+      });
+    }
+    const { error: btErr } = await supabase.from('temperature_records').insert(baseTemps);
+    if (btErr) throw btErr;
+    const { error: bvErr } = await supabase.from('doctor_visits').insert(baseVisits);
+    if (bvErr) throw bvErr;
+  }
+
   // Waitlisted patient
   const { error: waitErr } = await supabase.from('patients').insert({
     name: 'Neha Gupta',

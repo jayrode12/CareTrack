@@ -22,7 +22,8 @@ notificationsRoutes.get('/', async (c) => {
     supabase
       .from('temperature_records')
       .select('patient_id')
-      .eq('recorded_date', facilityTime.today),
+      .eq('recorded_date', facilityTime.today)
+      .eq('status', 'recorded'),
   ]);
 
   if (notifRes.error) {
