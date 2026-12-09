@@ -2,10 +2,18 @@ import { supabase } from './supabase.js';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+let cachedAccessToken = '';
+
+export function setApiToken(token) {
+  cachedAccessToken = token || '';
+}
+
 async function getAccessToken() {
+  if (cachedAccessToken) return cachedAccessToken;
   if (!supabase) return '';
   const { data } = await supabase.auth.getSession();
-  return data?.session?.access_token || '';
+  cachedAccessToken = data?.session?.access_token || '';
+  return cachedAccessToken;
 }
 
 export async function apiRequest(path, options = {}) {

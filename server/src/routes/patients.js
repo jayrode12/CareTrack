@@ -38,33 +38,25 @@ patientsRoutes.get('/', async (c) => {
     query = query.eq('status', status);
   }
 
-  const { data: patients, error } = await query;
+  const [patientsRes, tempsRes, visitsRes, eligRes, outcomesRes] = await Promise.all([
+    query,
+    supabase
+      .from('temperature_records')
+      .select('*')
+      .eq('recorded_date', facilityTime.today),
+    supabase
+      .from('doctor_visits')
+      .select('*')
+      .eq('visit_date', facilityTime.today),
+    supabase.from('discharge_eligibility').select('*'),
+    supabase.from('patient_outcomes').select('*'),
+  ]);
+
+  const { data: patients, error } = patientsRes;
   if (error) {
     const mapped = mapSupabaseError(error);
     return c.json({ error: mapped.message }, mapped.status);
   }
-
-  const patientIds = patients.map((p) => p.id);
-  const [tempsRes, visitsRes, eligRes, outcomesRes] = await Promise.all([
-    patientIds.length
-      ? supabase
-          .from('temperature_records')
-          .select('*')
-          .in('patient_id', patientIds)
-          .eq('recorded_date', facilityTime.today)
-      : { data: [], error: null },
-    patientIds.length
-      ? supabase
-          .from('doctor_visits')
-          .select('*')
-          .in('patient_id', patientIds)
-          .eq('visit_date', facilityTime.today)
-      : { data: [], error: null },
-    supabase.from('discharge_eligibility').select('*'),
-    patientIds.length
-      ? supabase.from('patient_outcomes').select('*').in('patient_id', patientIds)
-      : { data: [], error: null },
-  ]);
 
   const tempByPatient = new Map((tempsRes.data || []).map((t) => [t.patient_id, t]));
   const visitByPatient = new Map((visitsRes.data || []).map((v) => [v.patient_id, v]));

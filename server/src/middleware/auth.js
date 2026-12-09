@@ -1,5 +1,19 @@
 import { createUserSupabaseClient } from '../lib/supabase.js';
 
+const AUTH_CACHE = new Map();
+const AUTH_CACHE_TTL_MS = 30_000;
+
+function decodeJwtSub(token) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return payload?.sub || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function requireAuth(c, next) {
   const authHeader = c.req.header('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -9,21 +23,49 @@ export async function requireAuth(c, next) {
   }
 
   const supabase = createUserSupabaseClient(token);
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
+  const cached = AUTH_CACHE.get(token);
+  if (cached && cached.expiresAt > Date.now()) {
+    c.set('user', cached.user);
+    c.set('profile', cached.profile);
+    c.set('role', cached.profile.role);
+    c.set('supabase', supabase);
+    await next();
+    return;
+  }
+
+  const claimedSub = decodeJwtSub(token);
+  const userPromise = supabase.auth.getUser(token);
+  const profilePromise = claimedSub
+    ? supabase.from('profiles').select('id, full_name, role').eq('id', claimedSub).single()
+    : null;
+
+  const { data: userData, error: userError } = await userPromise;
 
   if (userError || !userData?.user) {
+    AUTH_CACHE.delete(token);
     return c.json({ error: 'Invalid or expired session token' }, 401);
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, full_name, role')
-    .eq('id', userData.user.id)
-    .single();
+  const { data: profile, error: profileError } = profilePromise
+    ? await profilePromise
+    : await supabase
+        .from('profiles')
+        .select('id, full_name, role')
+        .eq('id', userData.user.id)
+        .single();
 
-  if (profileError || !profile) {
+  if (profileError || !profile || profile.id !== userData.user.id) {
     return c.json({ error: 'User profile or role not configured' }, 403);
   }
+
+  if (AUTH_CACHE.size > 200) {
+    AUTH_CACHE.clear();
+  }
+  AUTH_CACHE.set(token, {
+    user: userData.user,
+    profile,
+    expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+  });
 
   c.set('user', userData.user);
   c.set('profile', profile);

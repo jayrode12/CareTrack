@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, supabaseConfigError } from '../lib/supabase.js';
-import { api } from '../lib/api.js';
+import { api, setApiToken } from '../lib/api.js';
 
 const AuthContext = createContext(null);
 
@@ -9,18 +9,30 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [facilityTime, setFacilityTime] = useState(null);
   const [loading, setLoading] = useState(true);
+  const syncedUserIdRef = useRef(null);
 
-  async function syncProfile(activeSession) {
+  async function syncProfile(activeSession, force = false) {
     if (!activeSession) {
+      setApiToken('');
+      syncedUserIdRef.current = null;
       setProfile(null);
       setLoading(false);
       return;
     }
+
+    setApiToken(activeSession.access_token);
+    if (!force && syncedUserIdRef.current === activeSession.user?.id && profile) {
+      setLoading(false);
+      return;
+    }
+
     try {
       const me = await api.getMe();
+      syncedUserIdRef.current = activeSession.user?.id || me.profile?.id || null;
       setProfile(me.profile);
       setFacilityTime(me.facilityTime);
     } catch {
+      syncedUserIdRef.current = null;
       setProfile(null);
     } finally {
       setLoading(false);
@@ -32,14 +44,14 @@ export function AuthProvider({ children }) {
       setLoading(false);
       return undefined;
     }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session || null);
-      syncProfile(data.session || null);
-    });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
-      syncProfile(nextSession);
+      if (event === 'TOKEN_REFRESHED' && nextSession) {
+        setApiToken(nextSession.access_token);
+        return;
+      }
+      syncProfile(nextSession, event === 'SIGNED_IN');
     });
 
     return () => listener.subscription.unsubscribe();
@@ -49,10 +61,12 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
     setSession(data.session);
-    await syncProfile(data.session);
+    await syncProfile(data.session, true);
   }
 
   async function signOut() {
+    setApiToken('');
+    syncedUserIdRef.current = null;
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);
