@@ -43,7 +43,20 @@ function RequireRole({ allowed, children }) {
 }
 
 function AppRoutes() {
-  const { session, role, loading } = useAuth();
+  const { session, role, loading, configError } = useAuth();
+
+  if (configError) {
+    return (
+      <div className="card" style={{ margin: 24, maxWidth: 640 }}>
+        <h3 className="card-title">Frontend Configuration Missing</h3>
+        <p className="text-danger">{configError}</p>
+        <p className="text-muted">
+          Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in Vercel
+          Project Settings &rarr; Environment Variables, then trigger a fresh Redeploy.
+        </p>
+      </div>
+    );
+  }
 
   if (loading) {
     return <div style={{ padding: 24 }}>Loading CareTrack...</div>;

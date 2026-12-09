@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase.js';
+import { supabase, supabaseConfigError } from '../lib/supabase.js';
 import { api } from '../lib/api.js';
 
 const AuthContext = createContext(null);
@@ -28,6 +28,10 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return undefined;
+    }
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session || null);
       syncProfile(data.session || null);
@@ -69,6 +73,7 @@ export function AuthProvider({ children }) {
         role: profile?.role || null,
         facilityTime,
         loading,
+        configError: supabaseConfigError,
         signIn,
         signOut,
         resetPassword,

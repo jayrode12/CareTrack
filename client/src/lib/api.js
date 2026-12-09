@@ -3,6 +3,7 @@ import { supabase } from './supabase.js';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 async function getAccessToken() {
+  if (!supabase) return '';
   const { data } = await supabase.auth.getSession();
   return data?.session?.access_token || '';
 }
