@@ -123,6 +123,9 @@ export default function Layout() {
           </div>
 
           <div className="topbar-right">
+            <span className="badge badge-blue" style={{ textTransform: 'uppercase' }}>
+              {profile?.full_name} · {role}
+            </span>
             <NavLink to="/notifications" className="bell-btn" aria-label="Notifications">
               <Bell size={18} />
               {unreadCount > 0 && <span className="bell-count">{unreadCount}</span>}

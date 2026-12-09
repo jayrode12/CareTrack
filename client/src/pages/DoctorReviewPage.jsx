@@ -98,6 +98,7 @@ export default function DoctorReviewPage() {
           : prev
       );
       showToast('Doctor visit recorded.', 'success');
+      navigate('/doctor');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
